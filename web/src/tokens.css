@@ -1,0 +1,48 @@
+@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;650;700;800&display=swap");
+
+:root {
+  --font-sans: "Manrope", "Segoe UI", sans-serif;
+  --night: #0b1f3a;
+  --navy: #12345b;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --clinical: #4f8ef7;
+  --ice: #eaf3ff;
+  --canvas: #f7fafc;
+  --surface: #ffffff;
+  --text: #152c46;
+  --muted: #64748b;
+  --subtle: #8291a4;
+  --line: #e0e7ef;
+  --line-strong: #c5d2e1;
+  --nav-text: #a7bad1;
+  --nav-active: #193a61;
+  --on-dark: #ffffff;
+  --on-dark-muted: #b3c7df;
+  --chart-omitted: #8d9dad;
+  --success: #237052;
+  --success-soft: #eef7f1;
+  --warning: #8b6426;
+  --warning-soft: #fbf5e9;
+  --danger: #ad4545;
+  --danger-soft: #fcf0f0;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --radius-sm: 4px;
+  --radius: 6px;
+  --font-xs: 11px;
+  --font-sm: 12px;
+  --font-base: 13px;
+  --font-body: 14px;
+  --font-title: 18px;
+  --sidebar-width: 248px;
+  --shadow-soft: 0 4px 16px #0b1f3a06;
+  --shadow-dialog: 0 24px 80px #0b1f3a26;
+  --transition: 160ms ease;
+}

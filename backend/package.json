@@ -1,0 +1,15 @@
+{
+  "name": "farmaceutica-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:inventory": "node src/inventory-service.js",
+    "dev:adherence": "node src/adherence-service.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
+
