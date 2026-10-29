@@ -31,9 +31,12 @@ function validateEntity(collection, payload, data) {
   }
 }
 
-async function listCollection(res, collectionName) {
+async function listCollection(res, collectionName, patientId) {
   const data = await store.read();
-  sendJson(res, 200, data[collectionName]);
+  const items = collectionName === 'prescriptions' && patientId !== null
+    ? data.prescriptions.filter((item) => item.patientId === patientId)
+    : data[collectionName];
+  sendJson(res, 200, items);
 }
 
 async function createInCollection(req, res, collectionName) {
@@ -101,7 +104,7 @@ export function createInventoryServer() {
         return;
       }
 
-      const { pathname, parts } = routeParts(req);
+      const { pathname, parts, query } = routeParts(req);
 
       if (req.method === 'GET' && pathname === '/health') {
         sendJson(res, 200, { service: 'inventory', status: 'ok' });
@@ -115,7 +118,7 @@ export function createInventoryServer() {
       }
 
       if (req.method === 'GET' && !id) {
-        await listCollection(res, collectionName);
+        await listCollection(res, collectionName, query.get('patientId'));
         return;
       }
 

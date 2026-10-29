@@ -38,14 +38,27 @@ function buildDueAlerts(data, patientId) {
     const medication = data.medications.find((item) => item.id === prescription.medicationId);
     const patient = data.patients.find((item) => item.id === prescription.patientId);
 
+    const reminders = data.reminderRecords
+      .filter((record) => record.prescriptionId === prescription.id && record.scheduledAt === scheduledAt)
+      .sort((a, b) => Date.parse(b.sentAt) - Date.parse(a.sentAt));
+
     return [{
       prescriptionId: prescription.id,
       patientId: prescription.patientId,
       patientName: patient?.name || 'Paciente',
+      patientContact: patient?.contact || '',
       medicationName: medication?.name || 'Medicamento',
       dose: prescription.dose,
-      scheduledAt
+      scheduledAt,
+      lastReminderAt: reminders[0]?.sentAt || null,
+      reminderCount: reminders.length
     }];
+  });
+}
+
+function findDueAlert(data, payload) {
+  return buildDueAlerts(data).find((alert) => {
+    return alert.prescriptionId === payload.prescriptionId && alert.scheduledAt === new Date(Date.parse(payload.scheduledAt)).toISOString();
   });
 }
 
@@ -104,6 +117,36 @@ export function createAdherenceServer() {
         return;
       }
 
+      if (req.method === 'POST' && pathname === '/reminders') {
+        const payload = await readJson(req);
+        validateRequired(payload, ['prescriptionId', 'scheduledAt']);
+        const scheduled = Date.parse(payload.scheduledAt);
+        if (!Number.isFinite(scheduled)) {
+          sendJson(res, 422, { message: 'La fecha de la dosis no es valida.' });
+          return;
+        }
+
+        const data = await store.read();
+        const alert = findDueAlert(data, payload);
+        if (!alert) {
+          sendJson(res, 404, { message: 'La dosis ya fue registrada o no esta pendiente.' });
+          return;
+        }
+
+        const record = createEntity({
+          prescriptionId: alert.prescriptionId,
+          patientId: alert.patientId,
+          scheduledAt: alert.scheduledAt,
+          channel: payload.channel || 'prototipo',
+          recipient: alert.patientContact,
+          message: `Recordatorio: ${alert.medicationName}, ${alert.dose}, programada para ${alert.scheduledAt}.`,
+          sentAt: new Date().toISOString()
+        });
+        await store.save('reminderRecords', record, true);
+        sendJson(res, 201, record);
+        return;
+      }
+
       if (req.method === 'GET' && pathname === '/adherence') {
         const data = await store.read();
         const patientId = query.get('patientId');
@@ -113,6 +156,16 @@ export function createAdherenceServer() {
             return prescription?.patientId === patientId;
           })
           : data.adherenceRecords;
+        sendJson(res, 200, records);
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/reminders') {
+        const data = await store.read();
+        const patientId = query.get('patientId');
+        const records = patientId
+          ? data.reminderRecords.filter((record) => record.patientId === patientId)
+          : data.reminderRecords;
         sendJson(res, 200, records);
         return;
       }

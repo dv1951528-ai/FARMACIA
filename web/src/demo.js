@@ -1,5 +1,6 @@
 export function refreshDemo(data) {
   const now = Date.now();
+  const reminders = data.reminders || [];
   return {
     ...data,
     alerts: data.prescriptions.flatMap((rx) => {
@@ -34,6 +35,20 @@ export function refreshDemo(data) {
               ?.name || "Medicamento",
           dose: rx.dose,
           scheduledAt,
+          lastReminderAt:
+            reminders
+              .filter(
+                (record) =>
+                  record.prescriptionId === rx.id &&
+                  record.scheduledAt === scheduledAt,
+              )
+              .sort((a, b) => Date.parse(b.sentAt) - Date.parse(a.sentAt))[0]
+              ?.sentAt || null,
+          reminderCount: reminders.filter(
+            (record) =>
+              record.prescriptionId === rx.id &&
+              record.scheduledAt === scheduledAt,
+          ).length,
         },
       ];
     }),
@@ -114,5 +129,5 @@ export function createDemo() {
       dose: rx.dose,
       scheduledAt: new Date(now - (index + 1) * 3600000).toISOString(),
     }));
-  return { patients, medications, prescriptions, records, alerts };
+  return { patients, medications, prescriptions, records, reminders: [], alerts };
 }

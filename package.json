@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:mobile-ui": "node scripts/build-mobile-ui.mjs",
     "dev": "node scripts/dev.mjs",
     "build": "npm --prefix web run build",
     "test": "npm --prefix backend test",

@@ -28,6 +28,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Send,
   ShieldCheck,
   Trash2,
   Users,
@@ -35,12 +36,10 @@ import {
 } from "lucide-react";
 import { createDemo, refreshDemo } from "./demo.js";
 import DashboardOverview from "./components/DashboardOverview.jsx";
+import PatientPortal from "./components/PatientPortal.jsx";
+import { inventoryApi, adherenceApi, downloadCsv } from "./platform.js";
 import "./styles.css";
 
-const inventoryApi =
-  import.meta.env.VITE_INVENTORY_API_URL || "http://localhost:4001";
-const adherenceApi =
-  import.meta.env.VITE_ADHERENCE_API_URL || "http://localhost:4002";
 const navigation = [
   ["dashboard", "Resumen", LayoutDashboard],
   ["patients", "Pacientes", Users],
@@ -60,6 +59,7 @@ const emptyData = {
   prescriptions: [],
   alerts: [],
   records: [],
+  reminders: [],
 };
 const dateTime = (date) =>
   new Date(date).toLocaleString("es-MX", {
@@ -528,6 +528,45 @@ function App() {
         });
     }, "Toma registrada.");
   }
+  async function sendReminder(alert) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setFormError("");
+    try {
+      if (demo) {
+        const reminder = {
+          id: crypto.randomUUID(),
+          prescriptionId: alert.prescriptionId,
+          patientId: alert.patientId,
+          scheduledAt: alert.scheduledAt,
+          channel: "prototipo",
+          recipient: alert.patientContact || "",
+          sentAt: new Date().toISOString(),
+        };
+        setData((previous) =>
+          refreshDemo({
+            ...previous,
+            reminders: [...(previous.reminders || []), reminder],
+          }),
+        );
+      } else {
+        await request(adherenceApi, "/reminders", "POST", {
+          prescriptionId: alert.prescriptionId,
+          scheduledAt: alert.scheduledAt,
+        });
+        await load();
+      }
+      setToast(
+        `Recordatorio enviado a ${alert.patientName}${demo ? " en el ejemplo" : ""}.`,
+      );
+    } catch (error) {
+      setToast(error.message);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
   function rowActions(collection, item) {
     return (
       <div className="row-actions">
@@ -569,8 +608,23 @@ function App() {
                 <Clock3 size={12} />
                 {dateTime(alert.scheduledAt)}
               </small>
+              {alert.lastReminderAt && (
+                <small>
+                  <Bell size={12} />
+                  Último recordatorio {dateTime(alert.lastReminderAt)}
+                  {alert.reminderCount > 1 ? ` · ${alert.reminderCount} avisos` : ""}
+                </small>
+              )}
             </div>
             <div className="dose-actions">
+              <button
+                className="button small secondary"
+                disabled={busy}
+                onClick={() => sendReminder(alert)}
+              >
+                <Send size={15} />
+                Recordar
+              </button>
               {["ignored", "taken"].map((status) => (
                 <button
                   key={status}
@@ -621,17 +675,8 @@ function App() {
         ];
       }),
     ];
-    const url = URL.createObjectURL(
-      new Blob(
-        ["\uFEFF", rows.map((row) => row.map(cell).join(",")).join("\r\n")],
-        { type: "text/csv;charset=utf-8" },
-      ),
-    );
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `historial${demo ? "-ejemplo" : ""}.csv`;
-    anchor.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadCsv(`historial${demo ? "-ejemplo" : ""}.csv`,
+      "\uFEFF" + rows.map((row) => row.map(cell).join(",")).join("\r\n"));
   }
   return (
     <div className="app-shell">
@@ -670,6 +715,7 @@ function App() {
           ))}
         </nav>
         <div className="sidebar-bottom">
+          <a className="portal-switch" href="#paciente/hoy"><HeartPulse size={19} />Espacio del paciente<ArrowRight size={16} /></a>
           <p className="nav-label">SISTEMA</p>
           <div className="connection">
             <span
@@ -1490,4 +1536,15 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+function FarmaCare() {
+  const [hash, setHash] = useState(location.hash);
+  useEffect(() => {
+    const navigate = () => setHash(location.hash);
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
+  }, []);
+  return /^#paciente(?:\/|$)/.test(hash)
+    ? <PatientPortal section={hash.split("/")[1]} />
+    : <App />;
+}
+createRoot(document.getElementById("root")).render(<FarmaCare />);

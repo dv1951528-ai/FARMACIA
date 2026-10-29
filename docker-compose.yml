@@ -1,0 +1,67 @@
+services:
+  inventory:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        SERVICE: inventory
+    image: farmacare/inventory:local
+    environment:
+      PORT: 4001
+      DB_PATH: /data/db.json
+      USE_SUPABASE: ${USE_SUPABASE:-false}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+    volumes:
+      - farmacare-data:/data
+    ports:
+      - "127.0.0.1:4001:4001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4001/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  adherence:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        SERVICE: adherence
+    image: farmacare/adherence:local
+    environment:
+      PORT: 4002
+      DB_PATH: /data/db.json
+      USE_SUPABASE: ${USE_SUPABASE:-false}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+    volumes:
+      - farmacare-data:/data
+    ports:
+      - "127.0.0.1:4002:4002"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4002/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+      args:
+        VITE_INVENTORY_API_URL: ${VITE_INVENTORY_API_URL:-http://localhost:4001}
+        VITE_ADHERENCE_API_URL: ${VITE_ADHERENCE_API_URL:-http://localhost:4002}
+    image: farmacare/web:local
+    depends_on:
+      inventory:
+        condition: service_healthy
+      adherence:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:4173:80"
+
+volumes:
+  farmacare-data:

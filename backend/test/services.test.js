@@ -59,9 +59,28 @@ test('inventory CRUD and adherence alert flow', async () => {
   });
   assert.equal(prescription.status, 201);
 
+  const ownPrescriptions = await request(createInventoryServer(), 'GET', `/prescriptions?patientId=${patient.body.id}`);
+  assert.deepEqual(ownPrescriptions.body.map((item) => item.id), [prescription.body.id]);
+  assert.deepEqual((await request(createInventoryServer(), 'GET', '/prescriptions?patientId=another-patient')).body, []);
+  assert.deepEqual((await request(createInventoryServer(), 'GET', '/prescriptions?patientId=')).body, []);
+  assert.equal((await request(createInventoryServer(), 'GET', '/prescriptions')).body.length, 1);
+
   const alerts = await request(createAdherenceServer(), 'GET', `/alerts/due?patientId=${patient.body.id}`);
   assert.equal(alerts.status, 200);
   assert.equal(alerts.body.length, 1);
+  assert.equal(alerts.body[0].reminderCount, 0);
+
+  const reminder = await request(createAdherenceServer(), 'POST', '/reminders', {
+    prescriptionId: alerts.body[0].prescriptionId,
+    scheduledAt: alerts.body[0].scheduledAt
+  });
+  assert.equal(reminder.status, 201);
+  assert.equal(reminder.body.patientId, patient.body.id);
+  assert.equal(reminder.body.recipient, patient.body.contact);
+
+  const remindedAlerts = await request(createAdherenceServer(), 'GET', `/alerts/due?patientId=${patient.body.id}`);
+  assert.equal(remindedAlerts.body[0].reminderCount, 1);
+  assert.equal(remindedAlerts.body[0].lastReminderAt, reminder.body.sentAt);
 
   const adherence = await request(createAdherenceServer(), 'POST', '/adherence', {
     prescriptionId: alerts.body[0].prescriptionId,
@@ -69,6 +88,13 @@ test('inventory CRUD and adherence alert flow', async () => {
     status: 'taken'
   });
   assert.equal(adherence.status, 201);
+  assert.deepEqual((await request(createAdherenceServer(), 'GET', `/alerts/due?patientId=${patient.body.id}`)).body, []);
+
+  const lateReminder = await request(createAdherenceServer(), 'POST', '/reminders', {
+    prescriptionId: alerts.body[0].prescriptionId,
+    scheduledAt: alerts.body[0].scheduledAt
+  });
+  assert.equal(lateReminder.status, 404);
 
   const duplicate = await request(createAdherenceServer(), 'POST', '/adherence', {
     prescriptionId: alerts.body[0].prescriptionId,
@@ -90,6 +116,9 @@ test('inventory CRUD and adherence alert flow', async () => {
   assert.equal(update.body.stock, 40);
   const history = await request(createAdherenceServer(), 'GET', '/adherence');
   assert.equal(history.body.length, 1);
+  assert.equal((await request(createAdherenceServer(), 'GET', `/adherence?patientId=${patient.body.id}`)).body.length, 1);
+  assert.equal((await request(createAdherenceServer(), 'GET', `/reminders?patientId=${patient.body.id}`)).body.length, 1);
+  assert.deepEqual((await request(createAdherenceServer(), 'GET', '/adherence?patientId=another-patient')).body, []);
   const deletion = await request(createInventoryServer(), 'DELETE', `/patients/${patient.body.id}`);
   assert.equal(deletion.status, 409);
 
@@ -120,7 +149,7 @@ test('Concurrent local saves retain changes in both services', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'farmacare-concurrent-'));
   const first = new JsonStore(path.join(dir, 'db.json'));
   const second = new JsonStore(path.join(dir, 'db.json'));
-  await first.write({ medications: [], patients: [], prescriptions: [], adherenceRecords: [] });
+  await first.write({ medications: [], patients: [], prescriptions: [], adherenceRecords: [], reminderRecords: [] });
   await Promise.all([first.save('patients', { id: 'patient' }), second.save('adherenceRecords', { id: 'record', prescriptionId: 'rx', scheduledAt: 'date' })]);
   const data = await first.read();
   assert.equal(data.patients.length, 1);

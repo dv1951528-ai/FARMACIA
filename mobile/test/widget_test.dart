@@ -1,121 +1,51 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
-import 'package:farmaceutica_mobile/api.dart';
 import 'package:farmaceutica_mobile/main.dart';
+import 'package:farmaceutica_mobile/config.dart';
 
 void main() {
-  testWidgets('Empty state and three navigation destinations render',
-      (tester) async {
-    final api =
-        FarmacareApi(client: MockClient((_) async => http.Response('[]', 200)));
-    await tester.pumpWidget(FarmaceuticaApp(api: api));
+  testWidgets('Android opens the complete bundled app with both API endpoints', (tester) async {
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform_views, (call) async {
+      calls.add(call);
+      return 0;
+    });
+    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform_views, null));
+    await tester.pumpWidget(const FarmaceuticaApp());
     await tester.pumpAndSettle();
-    expect(find.text('FarmaCare'), findsOneWidget);
-    expect(find.text('Aún no hay pacientes'), findsOneWidget);
-    expect(find.byType(NavigationDestination), findsNWidgets(3));
-    api.dispose();
+    final view = tester.widget<AndroidView>(find.byType(AndroidView));
+    expect(view.viewType, 'farmacare/unified');
+    expect(view.creationParams, {
+      'inventory': ApiConfig.inventoryBaseUrl,
+      'adherence': ApiConfig.adherenceBaseUrl,
+    });
+    expect(calls.any((call) => call.method == 'create'), isTrue);
   });
 
-  test('A failed dose registration is never treated as success', () async {
-    final api = FarmacareApi(
-        client: MockClient(
-            (_) async => http.Response(jsonEncode({'message': 'Error'}), 500)));
-    await expectLater(
-        api.record(
-            {'prescriptionId': 'rx', 'scheduledAt': '2026-09-21T00:00:00Z'},
-            'taken'),
-        throwsException);
-    api.dispose();
-  });
-
-  testWidgets(
-      'Selecting a patient scopes doses and a confirmation updates history',
-      (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final scheduledAt =
-        DateTime.now().subtract(const Duration(hours: 1)).toIso8601String();
-    var registered = false;
-    final api = FarmacareApi(client: MockClient((request) async {
-      if (request.method == 'POST') {
-        final body = jsonDecode(request.body);
-        expect(body['prescriptionId'], 'rx-1');
-        expect(body['status'], 'taken');
-        registered = true;
-        return http.Response('{}', 201);
-      }
-      final path = request.url.path;
-      if (path == '/alerts/due' || path == '/adherence') {
-        expect(request.url.queryParameters['patientId'], 'p-1');
-      }
-      final fixtures = {
-        '/patients': [
-          {
-            'id': 'p-1',
-            'name': 'Paciente de prueba',
-            'contact': 'test@example.com'
-          }
-        ],
-        '/medications': [
-          {'id': 'm-1', 'name': 'Ejemplo A'}
-        ],
-        '/prescriptions': [
-          {
-            'id': 'rx-1',
-            'patientId': 'p-1',
-            'medicationId': 'm-1',
-            'dose': 'Dosis ficticia',
-            'frequencyHours': 8,
-            'startDate': scheduledAt
-          }
-        ],
-        '/alerts/due': registered
-            ? []
-            : [
-                {
-                  'prescriptionId': 'rx-1',
-                  'medicationName': 'Ejemplo A',
-                  'dose': 'Dosis ficticia',
-                  'scheduledAt': scheduledAt
-                }
-              ],
-        '/adherence': registered
-            ? [
-                {
-                  'prescriptionId': 'rx-1',
-                  'scheduledAt': scheduledAt,
-                  'registeredAt': scheduledAt,
-                  'status': 'taken'
-                }
-              ]
-            : [],
-      };
-      return http.Response(jsonEncode(fixtures[path] ?? []), 200);
-    }));
-    await tester.pumpWidget(FarmaceuticaApp(api: api));
+  testWidgets('Back is handled by the unified app before closing Android', (tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform_views, (_) async => 0);
+    await tester.pumpWidget(const FarmaceuticaApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    final view = tester.widget<AndroidView>(find.byType(AndroidView));
+    view.onPlatformViewCreated!(42);
+    var handled = false;
+    const channel = MethodChannel('farmacare/unified/42');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'back');
+      handled = true;
+      return true;
+    });
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Paciente de prueba').last);
-    await tester.pumpAndSettle();
-    expect(find.text('Ejemplo A'), findsOneWidget);
-    await tester.ensureVisible(find.text('Tomada'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Tomada'));
-    await tester.pumpAndSettle();
-    expect(registered, isFalse);
-    await tester.tap(find.text('Confirmar'));
-    await tester.pumpAndSettle();
-    expect(registered, isTrue);
-    await tester.tap(find.text('Historial'));
-    await tester.pumpAndSettle();
-    expect(find.text('Ejemplo A'), findsOneWidget);
-    expect(find.textContaining('Tomada'), findsOneWidget);
-    api.dispose();
+    expect(handled, isTrue);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform_views, null);
   });
 }

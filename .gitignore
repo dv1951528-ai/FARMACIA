@@ -10,4 +10,6 @@ build/
 *.lock.tmp
 backend/data/*.json
 backend/data/*.lock
+.artifacts/
+.idea/
 mobile/android/local.properties

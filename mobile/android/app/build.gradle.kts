@@ -42,3 +42,18 @@ android {
 flutter {
     source = "../.."
 }
+
+// Every APK embeds the current web UI, including future screens and actions.
+val bundleFarmaCareUi by tasks.registering(Exec::class) {
+    val repository = rootDir.parentFile.parentFile
+    workingDir = repository
+    commandLine("node", "scripts/build-mobile-ui.mjs")
+    inputs.dir(repository.resolve("web/src"))
+    inputs.file(repository.resolve("web/index.html"))
+    inputs.file(repository.resolve("web/package-lock.json"))
+    inputs.file(repository.resolve("scripts/build-mobile-ui.mjs"))
+    outputs.dir(repository.resolve("mobile/assets/site"))
+}
+tasks.configureEach {
+    if (name.startsWith("compileFlutterBuild")) dependsOn(bundleFarmaCareUi)
+}

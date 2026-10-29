@@ -19,7 +19,8 @@ class FarmacareApi {
     return (jsonDecode(response.body) as List).cast<Map<String, dynamic>>();
   }
 
-  Future<void> record(Map<String, dynamic> alert, String status) async {
+  Future<void> record(Map<String, dynamic> alert, String status,
+      {String notes = ''}) async {
     final response = await client
         .post(
           Uri.parse('${ApiConfig.adherenceBaseUrl}/adherence'),
@@ -27,7 +28,8 @@ class FarmacareApi {
           body: jsonEncode({
             'prescriptionId': alert['prescriptionId'],
             'scheduledAt': alert['scheduledAt'],
-            'status': status
+            'status': status,
+            'notes': notes.trim()
           }),
         )
         .timeout(const Duration(seconds: 12));

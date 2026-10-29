@@ -1,5 +1,5 @@
 name: farmaceutica_mobile
-description: App movil para monitoreo de adherencia farmacologica.
+description: FarmaCare completo, con la misma interfaz y funciones de la web.
 publish_to: "none"
 version: 0.1.0+1
 
@@ -18,4 +18,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/site/
+    - assets/site/assets/
 
