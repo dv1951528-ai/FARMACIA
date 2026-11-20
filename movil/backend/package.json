@@ -1,0 +1,16 @@
+{
+  "name": "farmaceutica-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:inventory": "node src/inventory-service.js",
+    "dev:adherence": "node src/adherence-service.js",
+    "test": "node --test",
+    "supabase:check": "node scripts/supabase.mjs",
+    "supabase:migrate": "node scripts/supabase.mjs --migrate"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

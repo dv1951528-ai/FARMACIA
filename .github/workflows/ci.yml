@@ -13,8 +13,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Test backend services
-        working-directory: backend
+      - name: Test backend services (web)
+        working-directory: web/backend
+        run: npm test
+      - name: Test backend services (movil)
+        working-directory: movil/backend
         run: npm test
 
   web:
@@ -25,24 +28,81 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: web/frontend/package-lock.json
       - run: npm ci
-        working-directory: web
+        working-directory: web/frontend
       - run: npm run build
+        working-directory: web/frontend
+      - run: npm test
+        working-directory: web/frontend
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: [backend, web]
+    defaults:
+      run:
         working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build inventory image
+        run: docker build -f backend/Dockerfile --build-arg SERVICE=inventory -t farmacare/inventory:ci .
+      - name: Build adherence image
+        run: docker build -f backend/Dockerfile --build-arg SERVICE=adherence -t farmacare/adherence:ci .
+      - name: Build web image
+        run: docker build -f frontend/Dockerfile --build-arg VITE_INVENTORY_API_URL=http://localhost:4001 --build-arg VITE_ADHERENCE_API_URL=http://localhost:4002 -t farmacare/web:ci .
+      - name: Validate compose file
+        run: docker compose config
+      - name: Validate container health
+        env:
+          COMPOSE_PROJECT_NAME: farmacare-ci
+        run: |
+          docker tag farmacare/inventory:ci farmacare/inventory:local
+          docker tag farmacare/adherence:ci farmacare/adherence:local
+          docker tag farmacare/web:ci farmacare/web:local
+          docker compose up -d --no-build inventory adherence web
+          for url in http://127.0.0.1:4001/health http://127.0.0.1:4002/health http://127.0.0.1:4173/; do
+            for attempt in {1..30}; do
+              if curl --fail --silent --show-error "$url" >/dev/null; then
+                break
+              fi
+              if [ "$attempt" -eq 30 ]; then
+                docker compose ps
+                docker compose logs inventory adherence web
+                exit 1
+              fi
+              sleep 2
+            done
+          done
+      - name: Stop containers
+        if: always()
+        env:
+          COMPOSE_PROJECT_NAME: farmacare-ci
+        run: docker compose down -v
 
   mobile:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/frontend/package-lock.json
+      - run: npm ci --prefix web/frontend
+      - run: npm run build:mobile-ui
+        working-directory: movil
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.41.9'
           channel: stable
           cache: true
       - run: flutter pub get
-        working-directory: mobile
+        working-directory: movil/app
       - run: flutter analyze
-        working-directory: mobile
+        working-directory: movil/app
       - run: flutter test
-        working-directory: mobile
+        working-directory: movil/app
+      - run: flutter build web
+        working-directory: movil/app
+      - run: flutter build apk --debug
+        working-directory: movil/app

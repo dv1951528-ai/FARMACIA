@@ -8,6 +8,8 @@ build/
 !.env.example
 *.log
 *.lock.tmp
-backend/data/*.json
-backend/data/*.lock
-mobile/android/local.properties
+**/backend/data/*.json
+**/backend/data/*.lock
+movil/app/android/local.properties
+.idea/
+.artifacts/

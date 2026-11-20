@@ -1,0 +1,12 @@
+{
+  "name": "farmacare-movil",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:backend": "node scripts/dev-backend.mjs",
+    "test:backend": "npm --prefix backend test",
+    "build:mobile-ui": "node scripts/build-mobile-ui.mjs",
+    "preview:mobile": "node ../web/frontend/node_modules/vite/bin/vite.js preview --outDir app/build/web --host 127.0.0.1 --port 4174 --strictPort",
+    "verify:mobile": "node scripts/verify-mobile-unified.mjs"
+  }
+}
