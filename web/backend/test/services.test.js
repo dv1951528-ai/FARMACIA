@@ -158,3 +158,43 @@ test('Concurrent local saves retain changes in both services', async () => {
   assert.equal(data.adherenceRecords.length, 1);
   await rm(dir, { recursive: true, force: true });
 });
+
+test('Web Push saves an HTTPS subscription and emits a generic notification', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'farmacare-push-'));
+  const old = Object.fromEntries(['DB_PATH','USE_SUPABASE','VAPID_SUBJECT','VAPID_PUBLIC_KEY','VAPID_PRIVATE_KEY','PUSH_ENABLED'].map((key) => [key, process.env[key]]));
+  process.env.DB_PATH = path.join(dir, 'db.json');
+  process.env.USE_SUPABASE = 'false';
+  process.env.VAPID_SUBJECT = 'mailto:test@example.invalid';
+  process.env.VAPID_PUBLIC_KEY = 'test-public-key';
+  process.env.VAPID_PRIVATE_KEY = 'test-private-key';
+  process.env.PUSH_ENABLED = 'true';
+  const { JsonStore } = await import('../src/storage.js');
+  const store = new JsonStore(process.env.DB_PATH);
+  const now = new Date();
+  const startDate = new Date(now.getTime() - 2 * 60 * 60 * 1000).toISOString();
+  const patient = { id: 'demo-patient', name: 'Paciente ficticio', contact: '' };
+  const medication = { id: 'demo-medication', name: 'Medicamento de demostración' };
+  const prescription = { id: 'demo-prescription', patientId: patient.id, medicationId: medication.id, dose: '1 unidad', frequencyHours: 1, startDate };
+  await store.write({ patients: [patient], medications: [medication], prescriptions: [prescription], pharmacies: [], adherenceRecords: [], reminderRecords: [], pushSubscriptions: [] });
+  const sent = [];
+  const pushClient = { setVapidDetails: (...args) => { assert.equal(args[0], process.env.VAPID_SUBJECT); }, sendNotification: async (subscription, message) => { sent.push({ subscription, message: JSON.parse(message) }); } };
+  const { createAdherenceServer } = await import('../src/adherence-service.js');
+  try {
+    const key = await request(createAdherenceServer({ store }), 'GET', '/push/vapid-public-key');
+    assert.equal(key.status, 200);
+    assert.equal(key.body.publicKey, 'test-public-key');
+    const subscription = { endpoint: 'https://push.example.invalid/endpoint', keys: { p256dh: 'test-p256dh', auth: 'test-auth' } };
+    assert.equal((await request(createAdherenceServer({ store }), 'POST', '/push/subscribe', { subscription })).status, 201);
+    const alert = (await request(createAdherenceServer({ store }), 'GET', '/alerts/due?patientId=demo-patient')).body[0];
+    const reminder = await request(createAdherenceServer({ pushClient, store }), 'POST', '/reminders', { prescriptionId: alert.prescriptionId, scheduledAt: alert.scheduledAt });
+    assert.equal(reminder.status, 201);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].message.title, 'FarmaCare · Recordatorio de dosis');
+    assert.doesNotMatch(JSON.stringify(sent[0].message), /Paciente ficticio|Medicamento de demostración/);
+    assert.equal((await request(createAdherenceServer({ pushClient, store }), 'POST', '/push/test')).status, 200);
+    assert.equal(sent.length, 2);
+  } finally {
+    for (const [key, value] of Object.entries(old)) value == null ? delete process.env[key] : process.env[key] = value;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
