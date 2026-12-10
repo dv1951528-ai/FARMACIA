@@ -1,0 +1,23 @@
+.pwa-welcome{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 20px;background:#187b61;color:white;text-align:center}
+.pwa-home{background:radial-gradient(circle at 50% 0%,#319a7e,#12644e 65%)}
+.pwa-brand{display:flex;align-items:center;gap:12px;font-size:1.2rem;font-weight:800;letter-spacing:.02em}
+.pwa-mark{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:#fff;color:#187b61;font-size:1.55rem;font-weight:900}
+.pwa-splash-copy{margin-top:clamp(80px,20vh,180px);font-size:1rem;color:#e5f4ef}
+.pwa-loader{display:block;width:30px;height:30px;margin:24px auto 0;border:3px solid #ffffff55;border-top-color:white;border-radius:50%;animation:pwa-spin .8s linear infinite}
+.pwa-home-card{width:min(100%,520px);margin:54px 0 22px;padding:clamp(26px,6vw,48px);border:1px solid #ffffff30;border-radius:24px;background:#ffffff12;text-align:left;box-shadow:0 24px 70px #083d3055}
+.pwa-eyebrow{font-size:.72rem;font-weight:800;letter-spacing:.11em;color:#b5e4d4}
+.pwa-home-card h1{margin:14px 0;font-size:clamp(2rem,8vw,3rem);line-height:1.05}
+.pwa-home-card p{color:#e0f2ec;line-height:1.6}
+.pwa-actions{display:grid;gap:10px;margin:28px 0 20px}
+.pwa-actions button,.pwa-actions a{display:flex;justify-content:center;align-items:center;gap:9px;width:100%;min-height:48px;box-sizing:border-box;padding:12px 16px;border-radius:12px;font:inherit;font-weight:700;text-align:center;cursor:pointer}
+.pwa-primary{border:0;background:#fff;color:#12644e}
+.pwa-secondary,.pwa-actions a{border:1px solid #ffffff70;background:#ffffff10;color:#fff;text-decoration:none}
+.pwa-home-card small{color:#d1eae1;line-height:1.5}
+.pwa-home-card .pwa-push-status{padding:10px;border-radius:8px;background:#ffffff22;color:#fff}
+.pwa-welcome footer{margin-top:auto;padding-top:30px;font-size:.8rem;color:#d2ece2}
+.pwa-network{position:sticky;top:0;z-index:1000;display:flex;justify-content:center;align-items:center;gap:8px;padding:7px 12px;font-size:.82rem;font-weight:700}
+.pwa-network.is-online{background:#e8f6ef;color:#14694f}
+.pwa-network.is-offline{background:#fff0e5;color:#8a4212}
+.pwa-update{position:sticky;top:34px;z-index:999;display:flex;justify-content:center;gap:12px;align-items:center;padding:10px;background:#173d34;color:white}
+.pwa-update button{border:0;border-radius:7px;padding:7px 12px;background:white;color:#173d34;font-weight:700;cursor:pointer}
+@keyframes pwa-spin{to{transform:rotate(360deg)}}
