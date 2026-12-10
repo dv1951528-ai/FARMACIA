@@ -1,0 +1,51 @@
+/* Pharmacy availability map, shared by the admin panel and the patient space. */
+.pharmacy-map { margin-top: var(--space-10, 40px); background: var(--surface, #fff); border-top: 2px solid var(--navy, #12345b); font-family: var(--font-sans, inherit); color: var(--text, #152c46); }
+.pharmacy-map-heading { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 20px; border-bottom: 1px solid var(--line, #e0e7ef); }
+.pharmacy-map-heading h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; margin: 0; }
+.pharmacy-map-heading p { margin: 6px 0 0; font-size: 12px; color: var(--muted, #64748b); }
+.pharmacy-map-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pharmacy-map-tools select { width: auto; max-width: 280px; }
+.pharmacy-map-tools button { display: inline-flex; align-items: center; gap: 6px; }
+.pharmacy-map-error { margin: 0; padding: 10px 20px; font-size: 12px; color: var(--danger, #ad4545); background: var(--danger-soft, #fcf0f0); }
+.pharmacy-map-body { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(240px, 1fr); min-height: 380px; }
+.pharmacy-map-canvas { min-height: 380px; z-index: 0; }
+.pharmacy-list { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow-y: auto; border-left: 1px solid var(--line, #e0e7ef); }
+.pharmacy-list li { display: flex; align-items: center; gap: 4px; padding-right: 8px; border-bottom: 1px solid var(--line, #e0e7ef); }
+.pharmacy-list li.is-out { opacity: 0.65; }
+.pharmacy-item { flex: 1; display: flex; gap: 12px; align-items: flex-start; min-width: 0; padding: 14px 8px 14px 16px; text-align: left; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.pharmacy-item:hover strong { color: var(--primary, #2563eb); }
+.pharmacy-item span:last-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pharmacy-item strong { font-size: 13px; font-weight: 650; }
+.pharmacy-item small { font-size: 11px; color: var(--muted, #64748b); }
+.pharmacy-actions { display: flex; gap: 2px; }
+.pharmacy-actions a, .pharmacy-actions button { display: inline-grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 4px; background: none; color: var(--muted, #64748b); cursor: pointer; }
+.pharmacy-actions a:hover, .pharmacy-actions button:hover { color: var(--primary, #2563eb); background: var(--ice, #eaf3ff); }
+.pharmacy-empty { flex-direction: column; justify-content: center; gap: 8px !important; padding: 40px 20px !important; font-size: 12px; color: var(--muted, #64748b); text-align: center; border: 0 !important; }
+.pharmacy-dot { flex: none; display: inline-block; width: 11px; height: 11px; margin-top: 3px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #0b1f3a22; }
+.pharmacy-dot.available { background: #237052; }
+.pharmacy-dot.low { background: #b7791f; }
+.pharmacy-dot.out { background: #8d9dad; }
+.pharmacy-dot.user { background: #2563eb; }
+.pharmacy-legend { display: flex; flex-wrap: wrap; gap: 16px; padding: 12px 20px; font-size: 11px; color: var(--muted, #64748b); border-top: 1px solid var(--line, #e0e7ef); }
+.pharmacy-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.pharmacy-legend .pharmacy-dot { margin: 0; }
+.location-picker { display: grid; gap: 6px; }
+.location-picker-canvas { height: 220px; border: 1px solid var(--line-strong, #c5d2e1); border-radius: 4px; cursor: crosshair; z-index: 0; }
+.location-picker small { font-size: 11px; color: var(--muted, #64748b); }
+.stock-fieldset { display: grid; gap: 12px; margin: 0; padding: 14px; border: 1px solid var(--line, #e0e7ef); border-radius: 4px; }
+.stock-fieldset legend { padding: 0 6px; font-size: 11px; font-weight: 600; }
+@media (max-width: 760px) {
+  .pharmacy-map-body { grid-template-columns: 1fr; }
+  .pharmacy-map-canvas { min-height: 300px; }
+  .pharmacy-list { border-left: 0; border-top: 1px solid var(--line, #e0e7ef); }
+  .pharmacy-map-tools, .pharmacy-map-tools select { width: 100%; max-width: none; }
+}
+/* Map canvas: the shell holds the map and the message shown when it cannot load. */
+.map-shell { position: relative; overflow: hidden; background: var(--ice, #eef4fa); }
+/* Higher specificity than .maplibregl-map, which sets position: relative and would collapse the map to 0 px. */
+.map-shell > .map-surface { position: absolute; inset: 0; }
+.map-fallback { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 24px; font-size: 12px; text-align: center; color: var(--muted, #64748b); background: repeating-linear-gradient(45deg, #f4f8fc 0 12px, #edf3f9 12px 24px); }
+.map-fallback span { max-width: 320px; }
+.maplibregl-popup-content { font: 12px/1.5 var(--font-sans, system-ui, sans-serif); color: var(--text, #152c46); padding: 12px 28px 12px 14px; border-radius: 6px; box-shadow: 0 6px 24px #0b1f3a26; }
+.maplibregl-popup-content a { color: var(--primary, #2563eb); font-weight: 600; }
+.maplibregl-popup-close-button { font-size: 18px; padding: 2px 8px; }
