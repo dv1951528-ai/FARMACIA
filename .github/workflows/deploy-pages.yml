@@ -1,0 +1,58 @@
+name: Build and deploy FarmaCare PWA
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/frontend/**'
+      - '.github/workflows/deploy-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/frontend/package-lock.json
+      - name: Verify deployed API URLs are configured
+        env:
+          INVENTORY_URL: ${{ vars.FARMACARE_INVENTORY_API_URL }}
+          ADHERENCE_URL: ${{ vars.FARMACARE_ADHERENCE_API_URL }}
+          SSR_URL: ${{ vars.FARMACARE_SSR_URL }}
+        run: |
+          test -n "$INVENTORY_URL" || { echo "Set repository variable FARMACARE_INVENTORY_API_URL after deploying the inventory server."; exit 1; }
+          test -n "$ADHERENCE_URL" || { echo "Set repository variable FARMACARE_ADHERENCE_API_URL after deploying the adherence server."; exit 1; }
+          test -n "$SSR_URL" || { echo "Set repository variable FARMACARE_SSR_URL after deploying the SSR server."; exit 1; }
+      - run: npm ci
+        working-directory: web/frontend
+      - run: npm run build
+        working-directory: web/frontend
+        env:
+          GITHUB_PAGES: 'true'
+          VITE_INVENTORY_API_URL: ${{ vars.FARMACARE_INVENTORY_API_URL }}
+          VITE_ADHERENCE_API_URL: ${{ vars.FARMACARE_ADHERENCE_API_URL }}
+          VITE_SSR_BASE_URL: ${{ vars.FARMACARE_SSR_URL }}
+      - run: npm test
+        working-directory: web/frontend
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/frontend/dist
+      - id: deployment
+        uses: actions/deploy-pages@v4
+

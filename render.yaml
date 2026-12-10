@@ -1,0 +1,55 @@
+services:
+  - type: web
+    name: farmacare-ssr
+    runtime: node
+    rootDir: web/frontend
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start:ssr
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PUBLIC_BASE_PATH
+        value: /
+
+  - type: web
+    name: farmacare-inventory
+    runtime: node
+    rootDir: web/backend
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: npm run dev:inventory
+    healthCheckPath: /health
+    envVars:
+      - key: USE_SUPABASE
+        value: 'true'
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+
+  - type: web
+    name: farmacare-adherence
+    runtime: node
+    rootDir: web/backend
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: npm run dev:adherence
+    healthCheckPath: /health
+    envVars:
+      - key: USE_SUPABASE
+        value: 'true'
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: PUSH_ENABLED
+        value: 'true'
+
