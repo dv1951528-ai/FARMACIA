@@ -4,6 +4,8 @@ import { createDemo, refreshDemo } from "../demo.js";
 import { createPatientApi, nextDoseAt, scopePatient, treatmentStatus } from "../patient.js";
 import "../patient.css";
 import { inventoryApi, adherenceApi } from "../platform.js";
+import { enqueueAdherence } from "../offline-db.js";
+import PharmacyMap from "./PharmacyMap.jsx";
 
 const api = createPatientApi(inventoryApi, adherenceApi);
 const sections = [["hoy", "Mis dosis", Bell], ["tratamientos", "Mis tratamientos", Pill], ["historial", "Mi historial", History], ["perfil", "Mi perfil", UserRound]];
@@ -76,6 +78,26 @@ export default function PatientPortal({ section = "hoy" }) {
   </div>;
 }
 
+// Pharmacies that stock the medications prescribed to the selected patient.
+function PatientPharmacies({ medications, demoData }) {
+  const [pharmacies, setPharmacies] = useState([]);
+  const [error, setError] = useState("");
+  const [selected, setSelected] = useState("");
+  useEffect(() => {
+    if (demoData) { setPharmacies(demoData.pharmacies || []); setError(""); return; }
+    const controller = new AbortController();
+    api.pharmacies(controller.signal).then((result) => { if (!controller.signal.aborted) { setPharmacies(result); setError(""); } })
+      .catch((err) => { if (!controller.signal.aborted) setError(errorMessage(err)); });
+    return () => controller.abort();
+  }, [demoData]);
+  if (!medications.length) return null;
+  const medicationId = medications.some((item) => item.id === selected) ? selected : medications[0].id;
+  return <>
+    {error && <p className="pharmacy-map-error" role="alert">No se pudieron cargar las farmacias: {error}</p>}
+    <PharmacyMap pharmacies={pharmacies} medications={medications} medicationId={medicationId} onSelectMedication={(id) => setSelected(id || medications[0].id)} onlyAvailable />
+  </>;
+}
+
 function PatientWorkspace({ person, section, demoData, updateDemo, onBusy }) {
   const [data, setData] = useState(blank);
   const [loading, setLoading] = useState(true);
@@ -143,7 +165,22 @@ function PatientWorkspace({ person, section, demoData, updateDemo, onBusy }) {
     if (busyRef.current) return;
     busyRef.current = true; setBusy(true); onBusy(true); setSaveError(""); generation.current++; setLoading(false);
     try {
-      const record = demoRef.current ? { id: crypto.randomUUID(), prescriptionId: modal.alert.prescriptionId, scheduledAt: modal.alert.scheduledAt, registeredAt: new Date().toISOString(), status: modal.status, notes: notes.trim() } : await api.confirm(modal.alert, modal.status, notes.trim());
+      let queued = false;
+      let record;
+      if (demoRef.current) {
+        record = { id: crypto.randomUUID(), prescriptionId: modal.alert.prescriptionId, scheduledAt: modal.alert.scheduledAt, registeredAt: new Date().toISOString(), status: modal.status, notes: notes.trim() };
+      } else {
+        try {
+          record = await api.confirm(modal.alert, modal.status, notes.trim());
+        } catch (error) {
+          if (navigator.onLine && !(error instanceof TypeError)) throw error;
+          const item = await enqueueAdherence({ prescriptionId: modal.alert.prescriptionId, scheduledAt: modal.alert.scheduledAt, status: modal.status, notes: notes.trim() });
+          record = { ...item, id: `offline-${item.key}`, registeredAt: item.queuedAt, pendingSync: true };
+          queued = true;
+          navigator.serviceWorker?.controller?.postMessage({ type: "FLUSH_OUTBOX", adherenceApi });
+          navigator.serviceWorker?.ready.then((registration) => registration.sync?.register("farmacare-adherence")).catch(() => {});
+        }
+      }
       if (!mounted.current) return;
       if (demoRef.current) {
         const next = refreshDemo({ ...demoRef.current, records: [...demoRef.current.records, record] });
@@ -151,7 +188,7 @@ function PatientWorkspace({ person, section, demoData, updateDemo, onBusy }) {
       } else {
         setData((previous) => ({ ...previous, records: [...previous.records, record], alerts: previous.alerts.filter((item) => !(item.prescriptionId === record.prescriptionId && item.scheduledAt === record.scheduledAt)) }));
       }
-      setSync(new Date()); setModal(null); setMessage(record.status === "taken" ? "Dosis registrada como tomada." : "Dosis registrada como omitida.");
+      setSync(new Date()); setModal(null); setMessage(queued ? "Sin conexión: dosis guardada en este dispositivo y pendiente de sincronizar." : record.status === "taken" ? "Dosis registrada como tomada." : "Dosis registrada como omitida.");
     } catch (err) {
       if (mounted.current) setSaveError(errorMessage(err));
     } finally {
@@ -172,7 +209,7 @@ function PatientWorkspace({ person, section, demoData, updateDemo, onBusy }) {
           <p className="pc-footnote">Última dosis pendiente de cada receta vigente.</p>
         </section><aside className="pc-next"><CalendarDays size={25} /><span className="pc-kicker">SIGUIENTE HORARIO</span>{future.length ? <><strong>{time(future[0].next)}</strong><p>{date(future[0].next)}</p><h3>{medication(future[0].rx.medicationId)}</h3><p>{future[0].rx.dose}</p></> : <h3>Sin próximos horarios</h3>}<a href="#paciente/tratamientos">Mis tratamientos<ArrowRight size={17} /></a></aside></div>
       </>}
-      {section === "tratamientos" && <section className="pc-section"><div className="pc-section-heading"><h2>Mis recetas</h2><span className="pc-number">{data.prescriptions.length}</span></div>{data.prescriptions.length ? <div className="pc-treatment-list">{data.prescriptions.map((rx) => <article className="pc-treatment" key={rx.id}><div className="pc-treatment-title"><span className="pc-pill-icon"><Pill size={24} /></span><div><h3>{medication(rx.medicationId)}</h3><p>{rx.dose}</p></div><span className={`pc-status ${treatmentStatus(rx) === "Vigente" ? "taken" : ""}`}>{treatmentStatus(rx)}</span></div><dl><div><dt>Frecuencia</dt><dd>Cada {rx.frequencyHours} horas</dd></div><div><dt>Inicio</dt><dd>{stamp(rx.startDate)}</dd></div><div><dt>Fin</dt><dd>{rx.endDate ? stamp(rx.endDate) : "Sin fecha registrada"}</dd></div><div><dt>Próxima dosis programada</dt><dd>{nextDoseAt(rx) ? stamp(nextDoseAt(rx)) : "Sin próximos horarios"}</dd></div></dl></article>)}</div> : <Empty title="No tienes tratamientos registrados" />}</section>}
+      {section === "tratamientos" && <section className="pc-section"><div className="pc-section-heading"><h2>Mis recetas</h2><span className="pc-number">{data.prescriptions.length}</span></div>{data.prescriptions.length ? <div className="pc-treatment-list">{data.prescriptions.map((rx) => <article className="pc-treatment" key={rx.id}><div className="pc-treatment-title"><span className="pc-pill-icon"><Pill size={24} /></span><div><h3>{medication(rx.medicationId)}</h3><p>{rx.dose}</p></div><span className={`pc-status ${treatmentStatus(rx) === "Vigente" ? "taken" : ""}`}>{treatmentStatus(rx)}</span></div><dl><div><dt>Frecuencia</dt><dd>Cada {rx.frequencyHours} horas</dd></div><div><dt>Inicio</dt><dd>{stamp(rx.startDate)}</dd></div><div><dt>Fin</dt><dd>{rx.endDate ? stamp(rx.endDate) : "Sin fecha registrada"}</dd></div><div><dt>Próxima dosis programada</dt><dd>{nextDoseAt(rx) ? stamp(nextDoseAt(rx)) : "Sin próximos horarios"}</dd></div></dl></article>)}</div> : <Empty title="No tienes tratamientos registrados" />}<PatientPharmacies medications={data.medications} demoData={demoData} /></section>}
       {section === "historial" && <section className="pc-section"><div className="pc-history-filters"><label>Medicamento<input type="search" placeholder="Buscar medicamento" value={query} onChange={(e) => setQuery(e.target.value)} /></label><label>Estado<select value={status} onChange={(e) => setStatus(e.target.value)}><option value="all">Todos</option><option value="taken">Tomada</option><option value="ignored">Omitida</option></select></label><label>Fecha de dosis<input type="date" value={day} onChange={(e) => setDay(e.target.value)} /></label><button className="icon-button" title="Limpiar filtros" aria-label="Limpiar filtros" onClick={() => { setQuery(""); setStatus("all"); setDay(""); }}><X size={18} /></button></div><div className="pc-section-heading"><h2>Mis registros</h2><span className="pc-number">{history.length}</span></div>{history.length ? <ol className="pc-history">{history.map((record) => <li key={record.id}><span className={`pc-history-icon ${record.status}`}>{record.status === "taken" ? <Check size={19} /> : <X size={19} />}</span><div><h3>{medication(rxFor(record.prescriptionId)?.medicationId)}</h3><p>Dosis: {stamp(record.scheduledAt)}</p><small>Registro: {stamp(record.registeredAt)}</small>{record.notes && <p className="pc-note">{record.notes}</p>}</div><span className={`pc-status ${record.status}`}>{record.status === "taken" ? "Tomada" : "Omitida"}</span></li>)}</ol> : <Empty icon={History} title={data.records.length ? "Sin registros para estos filtros" : "Aún no has registrado dosis"} />}</section>}
       {section === "perfil" && <section className="pc-profile"><div className="pc-profile-title"><span><UserRound size={32} /></span><div><h2>{person.name}</h2><p>Paciente</p></div></div><dl><div><dt>Nombre registrado</dt><dd>{person.name}</dd></div><div><dt>Contacto registrado</dt><dd>{person.contact || "Sin contacto registrado"}</dd></div><div><dt>Tratamientos registrados</dt><dd>{data.prescriptions.length}</dd></div><div><dt>Estado del acceso</dt><dd>Prueba sin autenticación</dd></div></dl><a className="pc-back" href="#paciente/hoy"><ArrowLeft size={17} />Volver a mis dosis</a></section>}
     </>}
