@@ -4,7 +4,12 @@ import './env.js';
 import { createStore } from './storage.js';
 import { createEntity, readJson, routeParts, sendJson, validateRequired } from './http-utils.js';
 
-const store = createStore();
+let webPushModule;
+
+async function getWebPush() {
+  if (!webPushModule) webPushModule = import('web-push').then((module) => module.default || module);
+  return webPushModule;
+}
 
 function buildDueAlerts(data, patientId) {
   const now = new Date();
@@ -62,7 +67,21 @@ function findDueAlert(data, payload) {
   });
 }
 
-export function createAdherenceServer() {
+export function createAdherenceServer({ pushClient = null, store: injectedStore = null } = {}) {
+  const store = injectedStore || createStore();
+  const pushReady = () => process.env.PUSH_ENABLED === 'true' && Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY && process.env.VAPID_SUBJECT);
+  async function sendGenericPush() {
+    if (!pushReady()) return { sent: 0, configured: false };
+    const webPush = pushClient || await getWebPush();
+    webPush.setVapidDetails(process.env.VAPID_SUBJECT, process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
+    const data = await store.read();
+    const notification = JSON.stringify({ title: 'FarmaCare · Recordatorio de dosis', body: 'Tienes un recordatorio pendiente. Abre la aplicación para consultar los detalles.', url: './#paciente/hoy' });
+    const results = await Promise.allSettled(data.pushSubscriptions.map(async (subscription) => {
+      try { await webPush.sendNotification(subscription, notification); return true; }
+      catch (error) { if ([404, 410].includes(error.statusCode)) await store.remove('pushSubscriptions', subscription.id); throw error; }
+    }));
+    return { sent: results.filter((result) => result.status === 'fulfilled').length, configured: true };
+  }
   return http.createServer(async (req, res) => {
     try {
       if (req.method === 'OPTIONS') {
@@ -74,6 +93,42 @@ export function createAdherenceServer() {
 
       if (req.method === 'GET' && pathname === '/health') {
         sendJson(res, 200, { service: 'adherence', status: 'ok' });
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/push/vapid-public-key') {
+        if (!pushReady()) {
+          sendJson(res, 503, { message: 'Web Push no está configurado en este servidor.' });
+          return;
+        }
+        sendJson(res, 200, { publicKey: process.env.VAPID_PUBLIC_KEY });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/push/subscribe') {
+        if (!pushReady()) { sendJson(res, 503, { message: 'Web Push no está configurado en este servidor.' }); return; }
+        const payload = await readJson(req);
+        const subscription = payload.subscription;
+        validateRequired({ endpoint: subscription?.endpoint, p256dh: subscription?.keys?.p256dh, auth: subscription?.keys?.auth }, ['endpoint', 'p256dh', 'auth']);
+        if (!subscription.endpoint.startsWith('https://')) {
+          sendJson(res, 422, { message: 'El endpoint de Push debe usar HTTPS.' });
+          return;
+        }
+        const data = await store.read();
+        const current = data.pushSubscriptions.find((item) => item.endpoint === subscription.endpoint);
+        const saved = current || createEntity({ endpoint: subscription.endpoint, keys: subscription.keys, createdAt: new Date().toISOString() });
+        if (!current) await store.save('pushSubscriptions', saved);
+        sendJson(res, current ? 200 : 201, { id: saved.id, subscribed: true });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/push/test') {
+        const ip = req.socket.remoteAddress || '';
+        const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ip);
+        if (process.env.NODE_ENV === 'production' || !local) { sendJson(res, 404, { message: 'Ruta no encontrada.' }); return; }
+        const result = await sendGenericPush();
+        if (!result.configured) { sendJson(res, 503, { message: 'Configura PUSH_ENABLED y las claves VAPID para probar Push.' }); return; }
+        sendJson(res, 200, result);
         return;
       }
 
@@ -143,6 +198,8 @@ export function createAdherenceServer() {
           sentAt: new Date().toISOString()
         });
         await store.save('reminderRecords', record, true);
+        try { await sendGenericPush(); }
+        catch (error) { console.error('No se pudo emitir la notificación Push:', error.message); }
         sendJson(res, 201, record);
         return;
       }

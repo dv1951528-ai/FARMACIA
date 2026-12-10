@@ -10,8 +10,10 @@ const initialState = {
   medications: [],
   patients: [],
   prescriptions: [],
+  pharmacies: [],
   adherenceRecords: [],
-  reminderRecords: []
+  reminderRecords: [],
+  pushSubscriptions: []
 };
 
 export class JsonStore {
@@ -86,8 +88,10 @@ const tableMap = {
   medications: 'medications',
   patients: 'patients',
   prescriptions: 'prescriptions',
+  pharmacies: 'pharmacies',
   adherenceRecords: 'adherence_records',
-  reminderRecords: 'reminder_records'
+  reminderRecords: 'reminder_records',
+  pushSubscriptions: 'push_subscriptions'
 };
 
 export class SupabaseStore {

@@ -8,9 +8,13 @@
     "dev:adherence": "node src/adherence-service.js",
     "test": "node --test",
     "supabase:check": "node scripts/supabase.mjs",
-    "supabase:migrate": "node scripts/supabase.mjs --migrate"
+    "supabase:migrate": "node scripts/supabase.mjs --migrate",
+    "seed": "node scripts/seed.mjs"
   },
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "web-push": "^3.6.7"
   }
 }
