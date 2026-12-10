@@ -5,7 +5,6 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { createRoot } from "react-dom/client";
 import {
   Activity,
   ArrowDownToLine,
@@ -22,6 +21,7 @@ import {
   History,
   LayoutDashboard,
   LoaderCircle,
+  MapPin,
   Menu,
   Pencil,
   Pill,
@@ -37,9 +37,11 @@ import {
 import { createDemo, refreshDemo } from "./demo.js";
 import DashboardOverview from "./components/DashboardOverview.jsx";
 import PatientPortal from "./components/PatientPortal.jsx";
+import PharmacyMap, { LocationPicker } from "./components/PharmacyMap.jsx";
 import { inventoryApi, adherenceApi, downloadCsv } from "./platform.js";
 import "./styles.css";
 
+const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 const navigation = [
   ["dashboard", "Resumen", LayoutDashboard],
   ["patients", "Pacientes", Users],
@@ -52,11 +54,13 @@ const labels = {
   patients: "paciente",
   medications: "medicamento",
   prescriptions: "receta",
+  pharmacies: "farmacia",
 };
 const emptyData = {
   patients: [],
   medications: [],
   prescriptions: [],
+  pharmacies: [],
   alerts: [],
   records: [],
   reminders: [],
@@ -233,6 +237,7 @@ function App() {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [toast, setToast] = useState("");
+  const [mapMedication, setMapMedication] = useState("");
   const generation = useRef(0);
   const load = useCallback(async () => {
     if (demoRef.current) return;
@@ -242,6 +247,7 @@ function App() {
       ["patients", inventoryApi, "/patients"],
       ["medications", inventoryApi, "/medications"],
       ["prescriptions", inventoryApi, "/prescriptions"],
+      ["pharmacies", inventoryApi, "/pharmacies"],
       ["alerts", adherenceApi, "/alerts/due"],
       ["records", adherenceApi, "/adherence"],
     ];
@@ -256,7 +262,7 @@ function App() {
     if (current !== generation.current || demoRef.current) return;
     const failed = results.flatMap((result, index) =>
       result.status === "rejected"
-        ? [index < 3 ? "Inventario" : "Seguimiento"]
+        ? [index < 4 ? "Inventario" : "Seguimiento"]
         : [],
     );
     setData((previous) =>
@@ -371,7 +377,9 @@ function App() {
           ? { name: "", contact: "" }
           : type === "medications"
             ? { name: "", dose: "", unit: "mg", stock: 0 }
-            : {
+            : type === "pharmacies"
+              ? { name: "", address: "", latitude: "", longitude: "", stock: {} }
+              : {
                 patientId: "",
                 medicationId: "",
                 dose: "",
@@ -420,6 +428,18 @@ function App() {
               unit: form.unit,
               stock: Number(form.stock),
             }
+          : type === "pharmacies"
+            ? {
+                name: form.name.trim(),
+                address: form.address.trim(),
+                latitude: Number(form.latitude),
+                longitude: Number(form.longitude),
+                stock: Object.fromEntries(
+                  data.medications
+                    .map((entry) => [entry.id, Number(form.stock?.[entry.id]) || 0])
+                    .filter(([, units]) => units > 0),
+                ),
+              }
           : {
               patientId: form.patientId,
               medicationId: form.medicationId,
@@ -430,6 +450,14 @@ function App() {
                 ? new Date(form.endDate).toISOString()
                 : null,
             };
+    if (
+      type === "pharmacies" &&
+      (form.latitude === "" || form.longitude === "" ||
+        !Number.isFinite(payload.latitude) || !Number.isFinite(payload.longitude))
+    ) {
+      setFormError("Marca la ubicación de la farmacia en el mapa o escribe sus coordenadas.");
+      return;
+    }
     if (payload.endDate && payload.endDate < payload.startDate) {
       setFormError("La fecha de fin debe ser posterior al inicio.");
       return;
@@ -476,7 +504,9 @@ function App() {
               ? data.prescriptions.some(
                   (entry) => entry.medicationId === item.id,
                 )
-              : data.records.some((entry) => entry.prescriptionId === item.id);
+              : collection === "pharmacies"
+                ? false
+                : data.records.some((entry) => entry.prescriptionId === item.id);
         if (linked)
           throw new Error(
             "Este registro tiene recetas o tomas asociadas y no puede eliminarse.",
@@ -923,12 +953,11 @@ function App() {
                             <span>
                               <strong>{item.name}</strong>
                               <small>
-                                {
-                                  active.filter(
-                                    (rx) => rx.patientId === item.id,
-                                  ).length
-                                }{" "}
-                                recetas vigentes
+                                {plural(
+                                  active.filter((rx) => rx.patientId === item.id).length,
+                                  "receta vigente",
+                                  "recetas vigentes",
+                                )}
                               </small>
                             </span>
                             <ChevronRight size={16} />
@@ -1038,11 +1067,11 @@ function App() {
                             </td>
                             <td>{item.contact}</td>
                             <td>
-                              {
-                                active.filter((rx) => rx.patientId === item.id)
-                                  .length
-                              }{" "}
-                              recetas
+                              {plural(
+                                active.filter((rx) => rx.patientId === item.id).length,
+                                "receta",
+                                "recetas",
+                              )}
                             </td>
                             <td>
                               <Badge
@@ -1119,10 +1148,45 @@ function App() {
                                     : "Disponible"}
                               </Badge>
                             </td>
-                            <td>{rowActions("medications", item)}</td>
+                            <td>
+                              <div className="row-actions">
+                                <IconButton
+                                  title="Ver farmacias con este medicamento"
+                                  onClick={() => {
+                                    setMapMedication(item.id);
+                                    document
+                                      .getElementById("pharmacy-map")
+                                      ?.scrollIntoView({ behavior: "smooth" });
+                                  }}
+                                >
+                                  <MapPin size={16} />
+                                </IconButton>
+                                {rowActions("medications", item)}
+                              </div>
+                            </td>
                           </tr>
                         ))}
                     />
+                  )}
+                  {page === "medications" && (
+                    <div id="pharmacy-map">
+                      <PharmacyMap
+                        pharmacies={data.pharmacies}
+                        medications={data.medications}
+                        medicationId={
+                          data.medications.some((item) => item.id === mapMedication)
+                            ? mapMedication
+                            : ""
+                        }
+                        onSelectMedication={setMapMedication}
+                        onAdd={() => openForm("pharmacies")}
+                        onEdit={(item) => openForm("pharmacies", item)}
+                        onDelete={(item) => {
+                          setFormError("");
+                          setModal({ type: "delete", collection: "pharmacies", item });
+                        }}
+                      />
+                    </div>
                   )}
                   {page === "prescriptions" && (
                     <Table
@@ -1259,7 +1323,7 @@ function App() {
                 ? "Confirmar registro de dosis"
                 : modal.type === "detail"
                   ? "Ficha del paciente"
-                  : `${modal.item ? "Editar" : modal.type === "prescriptions" ? "Nueva" : "Nuevo"} ${labels[modal.type]}`
+                  : `${modal.item ? "Editar" : ["prescriptions", "pharmacies"].includes(modal.type) ? "Nueva" : "Nuevo"} ${labels[modal.type]}`
           }
           close={closeModal}
         >
@@ -1332,6 +1396,84 @@ function App() {
                       value={form.stock}
                       onChange={updateField("stock")}
                     />
+                  </>
+                )}
+                {modal.type === "pharmacies" && (
+                  <>
+                    <Field
+                      label="Nombre de la farmacia"
+                      autoFocus
+                      required
+                      maxLength={120}
+                      value={form.name}
+                      onChange={updateField("name")}
+                      placeholder="Ej. Farmacia Centro"
+                    />
+                    <Field
+                      label="Dirección"
+                      required
+                      maxLength={200}
+                      value={form.address}
+                      onChange={updateField("address")}
+                      placeholder="Calle, número, colonia y ciudad"
+                    />
+                    <LocationPicker
+                      latitude={form.latitude}
+                      longitude={form.longitude}
+                      nearby={data.pharmacies}
+                      onPick={(latitude, longitude) =>
+                        setForm((value) => ({
+                          ...value,
+                          latitude: latitude.toFixed(6),
+                          longitude: longitude.toFixed(6),
+                        }))
+                      }
+                    />
+                    <div className="form-columns">
+                      <Field
+                        label="Latitud"
+                        type="number"
+                        step="any"
+                        min="-90"
+                        max="90"
+                        required
+                        value={form.latitude}
+                        onChange={updateField("latitude")}
+                      />
+                      <Field
+                        label="Longitud"
+                        type="number"
+                        step="any"
+                        min="-180"
+                        max="180"
+                        required
+                        value={form.longitude}
+                        onChange={updateField("longitude")}
+                      />
+                    </div>
+                    <fieldset className="stock-fieldset">
+                      <legend>Existencias por medicamento (unidades)</legend>
+                      {data.medications.length ? (
+                        data.medications.map((entry) => (
+                          <Field
+                            key={entry.id}
+                            label={`${entry.name} ${entry.dose} ${entry.unit}`}
+                            type="number"
+                            min="0"
+                            step="1"
+                            value={form.stock?.[entry.id] ?? 0}
+                            onChange={(event) =>
+                              setForm((value) => ({
+                                ...value,
+                                stock: { ...value.stock, [entry.id]: event.target.value },
+                              }))
+                            }
+                          />
+                        ))
+                      ) : (
+                        <p className="muted">Registra medicamentos para indicar sus existencias.</p>
+                      )}
+                    </fieldset>
                   </>
                 )}
                 {modal.type === "prescriptions" && (
@@ -1536,7 +1678,7 @@ function App() {
     </div>
   );
 }
-function FarmaCare() {
+export function FarmaCare() {
   const [hash, setHash] = useState(location.hash);
   useEffect(() => {
     const navigate = () => setHash(location.hash);
@@ -1547,4 +1689,3 @@ function FarmaCare() {
     ? <PatientPortal section={hash.split("/")[1]} />
     : <App />;
 }
-createRoot(document.getElementById("root")).render(<FarmaCare />);
