@@ -39,7 +39,7 @@ jobs:
           VITE_INVENTORY_API_URL: https://farmacare-inventory.onrender.com
           VITE_ADHERENCE_API_URL: https://farmacare-adherence.onrender.com
           VITE_SSR_BASE_URL: https://farmacare-ssr.onrender.com
-      - run: npm test
+      - run: npm test -- --test-concurrency=1
         working-directory: web/frontend
       - uses: actions/upload-pages-artifact@v3
         with:
