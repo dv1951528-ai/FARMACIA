@@ -36,10 +36,9 @@ jobs:
         working-directory: web/frontend
         env:
           GITHUB_PAGES: 'true'
-          VITE_INVENTORY_API_URL: ${{ vars.FARMACARE_INVENTORY_API_URL }}
-          VITE_ADHERENCE_API_URL: ${{ vars.FARMACARE_ADHERENCE_API_URL }}
-          VITE_SSR_BASE_URL: ${{ vars.FARMACARE_SSR_URL }}
-          VITE_DEMO_MODE: ${{ vars.FARMACARE_INVENTORY_API_URL == '' || vars.FARMACARE_ADHERENCE_API_URL == '' }}
+          VITE_INVENTORY_API_URL: https://farmacare-inventory.onrender.com
+          VITE_ADHERENCE_API_URL: https://farmacare-adherence.onrender.com
+          VITE_SSR_BASE_URL: https://farmacare-ssr.onrender.com
       - run: npm test
         working-directory: web/frontend
       - uses: actions/upload-pages-artifact@v3
