@@ -32,6 +32,8 @@ jobs:
           cache-dependency-path: web/frontend/package-lock.json
       - run: npm ci
         working-directory: web/frontend
+      - run: npm test -- --test-concurrency=1
+        working-directory: web/frontend
       - run: npm run build
         working-directory: web/frontend
         env:
@@ -39,8 +41,6 @@ jobs:
           VITE_INVENTORY_API_URL: https://farmacare-inventory.onrender.com
           VITE_ADHERENCE_API_URL: https://farmacare-adherence.onrender.com
           VITE_SSR_BASE_URL: https://farmacare-ssr.onrender.com
-      - run: npm test -- --test-concurrency=1
-        working-directory: web/frontend
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/frontend/dist
