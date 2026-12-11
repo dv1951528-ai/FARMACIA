@@ -12,6 +12,7 @@
 .pwa-actions button,.pwa-actions a{display:flex;justify-content:center;align-items:center;gap:9px;width:100%;min-height:48px;box-sizing:border-box;padding:12px 16px;border-radius:12px;font:inherit;font-weight:700;text-align:center;cursor:pointer}
 .pwa-primary{border:0;background:#fff;color:#12644e}
 .pwa-secondary,.pwa-actions a{border:1px solid #ffffff70;background:#ffffff10;color:#fff;text-decoration:none}
+.pwa-actions button:disabled{opacity:.62;cursor:not-allowed}
 .pwa-home-card small{color:#d1eae1;line-height:1.5}
 .pwa-home-card .pwa-push-status{padding:10px;border-radius:8px;background:#ffffff22;color:#fff}
 .pwa-welcome footer{margin-top:auto;padding-top:30px;font-size:.8rem;color:#d2ece2}

@@ -39,6 +39,7 @@ jobs:
           VITE_INVENTORY_API_URL: ${{ vars.FARMACARE_INVENTORY_API_URL }}
           VITE_ADHERENCE_API_URL: ${{ vars.FARMACARE_ADHERENCE_API_URL }}
           VITE_SSR_BASE_URL: ${{ vars.FARMACARE_SSR_URL }}
+          VITE_DEMO_MODE: ${{ vars.FARMACARE_INVENTORY_API_URL == '' || vars.FARMACARE_ADHERENCE_API_URL == '' }}
       - run: npm test
         working-directory: web/frontend
       - uses: actions/upload-pages-artifact@v3
@@ -46,4 +47,3 @@ jobs:
           path: web/frontend/dist
       - id: deployment
         uses: actions/deploy-pages@v4
-

@@ -3,11 +3,13 @@ import { ArrowLeft, ArrowRight, Bell, CalendarDays, Check, CheckCheck, CircleAle
 import { createDemo, refreshDemo } from "../demo.js";
 import { createPatientApi, nextDoseAt, scopePatient, treatmentStatus } from "../patient.js";
 import "../patient.css";
-import { inventoryApi, adherenceApi } from "../platform.js";
+import { adherenceApi, demoMode, inventoryApi } from "../platform.js";
+import { apiRequest } from "../apiClient.js";
+import { resetDemoData } from "../demoApi.js";
 import { enqueueAdherence } from "../offline-db.js";
 import PharmacyMap from "./PharmacyMap.jsx";
 
-const api = createPatientApi(inventoryApi, adherenceApi);
+const api = createPatientApi(inventoryApi, adherenceApi, globalThis.fetch, apiRequest);
 const sections = [["hoy", "Mis dosis", Bell], ["tratamientos", "Mis tratamientos", Pill], ["historial", "Mi historial", History], ["perfil", "Mi perfil", UserRound]];
 const blank = { prescriptions: [], medications: [], alerts: [], records: [] };
 const date = (value) => new Date(value).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
@@ -47,6 +49,9 @@ export default function PatientPortal({ section = "hoy" }) {
       setSelected(example.alerts[0]?.patientId || example.patients[0].id);
     }
   }
+  function resetDemo() {
+    resetDemoData(); setDemoData(null); setSelected(""); setError(""); setPeople([]); setLoading(true); setRetry((value) => value + 1);
+  }
   const person = people.find((item) => item.id === selected);
   const active = sections.some(([id]) => id === section) ? section : "hoy";
   return <div className="patient-portal">
@@ -54,8 +59,8 @@ export default function PatientPortal({ section = "hoy" }) {
       <a className="pc-brand" href="#paciente/hoy"><HeartPulse size={29} /><span>FarmaCare<small>ESPACIO DEL PACIENTE</small></span></a>
       <a className="pc-admin-link" href="#dashboard"><LayoutDashboard size={17} /><span>Administración</span><ArrowRight size={16} /></a>
     </header>
-    <div className="pc-environment"><FlaskConical size={15} /><span>{demoData ? "Ejemplo ficticio · Cambios solo en esta vista" : "Prototipo de prueba · Acceso sin autenticación"}</span>
-      <button onClick={toggleDemo} disabled={busy}>{demoData ? "Salir del ejemplo" : "Ver ejemplo"}<ArrowRight size={14} /></button>
+    <div className="pc-environment"><FlaskConical size={15} /><span>{demoMode ? "Modo demo · datos de ejemplo en este dispositivo" : demoData ? "Ejemplo ficticio · Cambios solo en esta vista" : "Prototipo de prueba · Acceso sin autenticación"}</span>
+      <button onClick={demoMode ? resetDemo : toggleDemo} disabled={busy}>{demoMode ? "Restablecer datos demo" : demoData ? "Salir del ejemplo" : "Ver ejemplo"}<ArrowRight size={14} /></button>
     </div>
     <div className="pc-layout">
       <aside className="pc-sidebar">
@@ -173,7 +178,7 @@ function PatientWorkspace({ person, section, demoData, updateDemo, onBusy }) {
         try {
           record = await api.confirm(modal.alert, modal.status, notes.trim());
         } catch (error) {
-          if (navigator.onLine && !(error instanceof TypeError)) throw error;
+          if (demoMode || (navigator.onLine && !(error instanceof TypeError))) throw error;
           const item = await enqueueAdherence({ prescriptionId: modal.alert.prescriptionId, scheduledAt: modal.alert.scheduledAt, status: modal.status, notes: notes.trim() });
           record = { ...item, id: `offline-${item.key}`, registeredAt: item.queuedAt, pendingSync: true };
           queued = true;

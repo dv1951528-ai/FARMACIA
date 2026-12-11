@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ArrowRight, Download, Wifi, WifiOff } from "lucide-react";
 import { FarmaCare } from "./App.jsx";
-import { adherenceApi } from "./platform.js";
+import { adherenceApi, demoMode } from "./platform.js";
 import "./pwa.css";
 
 const fichaUrl = import.meta.env.VITE_SSR_BASE_URL
@@ -23,9 +23,10 @@ function PwaShell() {
   }, [screen]);
 
   useEffect(() => {
+    const setWorkerMode = (registration) => registration?.active?.postMessage({ type: "SET_DEMO_MODE", demoMode });
     const onOnline = () => {
       setOnline(true);
-      navigator.serviceWorker?.controller?.postMessage({ type: "FLUSH_OUTBOX", adherenceApi });
+      if (!demoMode) navigator.serviceWorker?.controller?.postMessage({ type: "FLUSH_OUTBOX", adherenceApi });
     };
     const onOffline = () => setOnline(false);
     const onInstall = (event) => { event.preventDefault(); setInstallPrompt(event); };
@@ -35,6 +36,9 @@ function PwaShell() {
     if ("serviceWorker" in navigator && import.meta.env.PROD) {
       navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL })
         .then((registration) => {
+          setWorkerMode(registration);
+          navigator.serviceWorker.ready.then(setWorkerMode).catch(() => {});
+          navigator.serviceWorker.controller?.postMessage({ type: "SET_DEMO_MODE", demoMode });
           if (registration.waiting) setUpdateReady(true);
           registration.addEventListener("updatefound", () => {
             const worker = registration.installing;
@@ -64,6 +68,7 @@ function PwaShell() {
     setInstallPrompt(null);
   };
   const enablePush = async () => {
+    if (demoMode) { setPushStatus("Web Push requiere un servidor; en modo demo las dosis pueden generar notificaciones locales."); return; }
     try {
       if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
         setPushStatus("Este navegador no admite notificaciones Push."); return;
@@ -98,9 +103,9 @@ function PwaShell() {
       <span className="pwa-eyebrow">TU TRATAMIENTO, A TU ALCANCE</span>
       <h1>Cuida tu salud día a día</h1>
       <p>Consulta tratamientos, registra tus dosis y encuentra farmacias cercanas. La información de demostración se ejecuta en este dispositivo.</p>
-      <div className="pwa-actions"><button className="pwa-primary" onClick={() => enter("dashboard")}>Abrir administración <ArrowRight size={18} /></button><button className="pwa-secondary" onClick={() => enter("paciente/hoy")}>Entrar al espacio del paciente <ArrowRight size={18} /></button><a className="pwa-secondary" href={fichaUrl}>Abrir ficha SSR de demostración <ArrowRight size={18} /></a>{installPrompt && <button className="pwa-secondary" onClick={install}><Download size={17} /> Instalar FarmaCare</button>}<button className="pwa-secondary" onClick={enablePush}>Activar recordatorios de prueba</button></div>
+      <div className="pwa-actions"><button className="pwa-primary" onClick={() => enter("dashboard")}>Abrir administración <ArrowRight size={18} /></button><button className="pwa-secondary" onClick={() => enter("paciente/hoy")}>Entrar al espacio del paciente <ArrowRight size={18} /></button><a className="pwa-secondary" href={fichaUrl}>Abrir ficha SSR de demostración <ArrowRight size={18} /></a>{installPrompt && <button className="pwa-secondary" onClick={install}><Download size={17} /> Instalar FarmaCare</button>}<button className="pwa-secondary" onClick={enablePush} disabled={demoMode}>{demoMode ? "Web Push requiere servidor" : "Activar recordatorios de prueba"}</button></div>
       {pushStatus && <p className="pwa-push-status" role="status">{pushStatus}</p>}
-      <small>{online ? "Con conexión" : "Sin conexión"} · En iPhone/iPad: Compartir → Añadir a pantalla de inicio. Algunas funciones requieren el servidor.</small>
+      <small>{demoMode ? "Modo demo · datos de ejemplo guardados en este dispositivo. Las dosis admiten notificaciones locales." : online ? "Con conexión" : "Sin conexión"} · En iPhone/iPad: Compartir → Añadir a pantalla de inicio.</small>
     </section>}
     <footer>FarmaCare · Demo académica</footer>
   </main>;

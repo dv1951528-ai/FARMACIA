@@ -2,6 +2,8 @@ const VERSION = "farmacare-pwa-v1";
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGE_CACHE = `${VERSION}-pages`;
 const PUBLIC_DATA_CACHE = `${VERSION}-public-data`;
+const DB_NAME = "farmacare-pwa-v1";
+const DB_VERSION = 1;
 const APP_SHELL = ["./", "./manifest.webmanifest", "./icons/farmacare-192.png", "./icons/farmacare-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -59,25 +61,48 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
-async function flushOutbox(api) {
-  const db = await new Promise((resolve, reject) => {
-    const request = indexedDB.open("farmacare-pwa-v1", 1);
+function openDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains("adherence-outbox")) db.createObjectStore("adherence-outbox", { keyPath: "key" });
+      if (!db.objectStoreNames.contains("settings")) db.createObjectStore("settings", { keyPath: "key" });
+    };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
+}
+
+async function setDemoMode(demoMode) {
+  const db = await openDb();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction("settings", "readwrite");
+    tx.objectStore("settings").put({ key: "demoMode", value: Boolean(demoMode) });
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+
+async function flushOutbox(api) {
+  const db = await openDb();
   const tx = db.transaction(["adherence-outbox", "settings"], "readwrite");
   const outbox = tx.objectStore("adherence-outbox");
   const settings = tx.objectStore("settings");
   if (api) settings.put({ key: "adherenceApi", value: api });
   const settingRequest = settings.get("adherenceApi");
+  const demoRequest = settings.get("demoMode");
   const itemsRequest = outbox.getAll();
-  const [storedSetting, items] = await Promise.all([
+  const [storedSetting, demoSetting, items] = await Promise.all([
     new Promise((resolve) => { settingRequest.onsuccess = () => resolve(settingRequest.result); settingRequest.onerror = () => resolve(null); }),
+    new Promise((resolve) => { demoRequest.onsuccess = () => resolve(demoRequest.result); demoRequest.onerror = () => resolve(null); }),
     new Promise((resolve) => { itemsRequest.onsuccess = () => resolve(itemsRequest.result); itemsRequest.onerror = () => resolve([]); }),
   ]);
-  const endpoint = api || storedSetting?.value;
   await new Promise((resolve) => { tx.oncomplete = resolve; tx.onerror = resolve; });
   db.close();
+  if (demoSetting?.value === true) return;
+  const endpoint = api || storedSetting?.value;
   if (!endpoint) return;
   for (const item of items) {
     try {
@@ -92,7 +117,7 @@ async function flushOutbox(api) {
 
 function deleteOutboxItem(key) {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open("farmacare-pwa-v1", 1);
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onsuccess = () => {
       const db = request.result;
       const tx = db.transaction("adherence-outbox", "readwrite");
@@ -109,6 +134,7 @@ self.addEventListener("sync", (event) => {
 });
 self.addEventListener("message", (event) => {
   if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
+  if (event.data?.type === "SET_DEMO_MODE") event.waitUntil(setDemoMode(event.data.demoMode));
   if (event.data?.type === "FLUSH_OUTBOX") event.waitUntil(flushOutbox(event.data.adherenceApi));
 });
 

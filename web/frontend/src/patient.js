@@ -25,8 +25,9 @@ export function scopePatient(data, patientId) {
   };
 }
 
-export function createPatientApi(inventory, adherence, fetcher = globalThis.fetch) {
-  async function request(base, path, { signal, body } = {}) {
+export function createPatientApi(inventory, adherence, fetcher = globalThis.fetch, client) {
+  async function request(service, base, path, { signal, body } = {}) {
+    if (client) return client(service, path, body ? "POST" : "GET", body, { signal });
     const response = await fetcher(`${base}${path}`, {
       method: body ? "POST" : "GET",
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
@@ -43,27 +44,30 @@ export function createPatientApi(inventory, adherence, fetcher = globalThis.fetc
   }
   return {
     async patients(signal) {
-      return list(await request(inventory, "/patients", { signal }));
+      return list(await request("inventory", inventory, "/patients", { signal }));
+    },
+    async pharmacies(signal) {
+      return list(await request("inventory", inventory, "/pharmacies", { signal }));
     },
     async load(patientId, signal) {
       if (!patientId) throw new Error("Selecciona un paciente.");
       const query = `?patientId=${encodeURIComponent(patientId)}`;
       const [rx, alerts, records] = await Promise.all([
-        request(inventory, `/prescriptions${query}`, { signal }),
-        request(adherence, `/alerts/due${query}`, { signal }),
-        request(adherence, `/adherence${query}`, { signal }),
+        request("inventory", inventory, `/prescriptions${query}`, { signal }),
+        request("adherence", adherence, `/alerts/due${query}`, { signal }),
+        request("adherence", adherence, `/adherence${query}`, { signal }),
       ]);
       const prescriptions = list(rx).filter((item) => item.patientId === patientId);
       const medicationIds = [...new Set(prescriptions.map((item) => item.medicationId))];
       const medications = await Promise.all(medicationIds.map((id) =>
-        request(inventory, `/medications/${encodeURIComponent(id)}`, { signal }),
+        request("inventory", inventory, `/medications/${encodeURIComponent(id)}`, { signal }),
       ));
       // This filters the view; server-side authorization is still required before publishing.
       return scopePatient({ prescriptions, medications, alerts: list(alerts), records: list(records) }, patientId);
     },
     async confirm(alert, status, notes) {
       if (!["taken", "ignored"].includes(status)) throw new Error("Estado no válido.");
-      const result = await request(adherence, "/adherence", {
+      const result = await request("adherence", adherence, "/adherence", {
         body: { prescriptionId: alert.prescriptionId, scheduledAt: alert.scheduledAt, status, notes },
       });
       if (!result?.id || result.prescriptionId !== alert.prescriptionId || result.status !== status || result.scheduledAt !== alert.scheduledAt)
